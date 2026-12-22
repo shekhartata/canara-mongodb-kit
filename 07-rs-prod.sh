@@ -13,7 +13,7 @@ if [ "${1:-}" != verify ]; then
   step "1/3 Security first - Ops Manager UI"
   cat <<EOF
 
-  Deployment -> Security -> Settings -> Edit Settings
+  Deployment -> Security -> Settings -> Get Started (Edit Settings on later visits)
     MongoDB authentication ..................... Username/Password, SCRAM-SHA-256
     Agent authentication mechanism ............. SCRAM-SHA-256
     Require TLS for deployments and agents ..... On
@@ -33,6 +33,8 @@ EOF
     Member 1 ................................... ${PROD2_FQDN}  port 27017  votes 1  priority 1
     Member 2 ................................... ${PROD3_FQDN}  port 27017  votes 1  priority 0.5
     Data directory ............................. /data/rs-prod
+    Log file (required field) .................. /data/rs-prod/mongodb.log
+    Advanced: tlsMode .......................... requireTLS   (without it the deploy fails: SSL is not enabled for process)
     Advanced: tlsCertificateKeyFile ............ ${CERT_DIR}/server.pem
     Advanced: oplogMinRetentionHours ........... 72
   Create Replica Set -> Review & Deploy -> Confirm & Deploy (green in 5 to 10 minutes)
@@ -41,8 +43,11 @@ EOF
     dbadmin  -> role root on admin (break-glass, password to the bank vault)
     one user per application -> readWrite on its own database
   Review & Deploy
+
+  Then: Deployment -> Servers -> '...' on ${PROD1_FQDN} -> Activate Monitoring -> Review & Deploy
+    (the red banner 'No Monitoring detected' disappears)
 EOF
-  pause_ui "rs-prod is green and the users are deployed"
+  pause_ui "rs-prod is green, the users are deployed and monitoring is active"
 fi
 
 step "3/3 Verify rs-prod"

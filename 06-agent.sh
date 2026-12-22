@@ -17,8 +17,8 @@ if pkg_installed mongodb-mms-automation-agent-manager; then
   ok "Agent already installed ($(pkg_version mongodb-mms-automation-agent-manager))"
 else
   cd /tmp || exit 1
-  # Ops Manager serves one agent DEB for Ubuntu 18.04 to 24.04 (x86_64); it runs as the 'mongodb' user
-  f=mongodb-mms-automation-agent-manager_latest_amd64.ubuntu1804.deb
+  # Ops Manager 8.0.27 serves a dedicated agent DEB for Ubuntu 24.04 (x86_64); it runs as the 'mongodb' user
+  f=mongodb-mms-automation-agent-manager_latest_amd64.ubuntu2404.deb
   curl -fsSL --cacert "$CA_FILE" -o "/tmp/$f" "$BASE/download/agent/automation/$f" \
     || die "Could not download $f from $BASE/download/agent/automation/"
   DEBIAN_FRONTEND=noninteractive apt-get install -y -q "/tmp/$f" >/dev/null || die "Agent DEB install failed"
@@ -53,11 +53,13 @@ systemctl daemon-reload
 ok "Ready"
 
 step "4/4 Start the agent"
+LOGF=/var/log/mongodb-mms-automation/automation-agent-verbose.log
+SEEN=$(cat "$LOGF" 2>/dev/null | wc -l)   # only judge log lines written after this start
 systemctl enable -q --now mongodb-mms-automation-agent && systemctl restart mongodb-mms-automation-agent
 wait_for 60 "agent service" systemctl is-active -q mongodb-mms-automation-agent
 sleep 20
-LOGF=/var/log/mongodb-mms-automation/automation-agent-verbose.log
-if grep -qiE 'unauthorized|invalid api key|x509|certificate|connection refused' "$LOGF" 2>/dev/null; then
+# Only [.error] lines count: the normal start-up header also contains the word "Certificate"
+if tail -n +$((SEEN+1)) "$LOGF" 2>/dev/null | grep -F '[.error]' | grep -qiE 'unauthorized|401|invalid api key|x509|certificate|connection refused|no such host'; then
   tail -n 15 "$LOGF" | sed 's/^/         /'
   warn "The agent log shows errors (above). Check the Project ID, key, DNS and certificate."
 else

@@ -52,8 +52,10 @@ init_rs() {  # init_rs NAME BASEPORT
 
 create_users() {  # create_users NAME BASEPORT
   local name=$1 p0=$2 admin_pw om_pw n
-  n=$(msh_local "$p0" --eval "db.getSiblingDB('admin').getUsers().users.length" 2>/dev/null)
-  if [ "$n" != 0 ]; then
+  # While no user exists the localhost exception allows rs.status() but NOT usersInfo/getUsers(),
+  # so probe with rs.status(): it answers 1 only while the first user still has to be created.
+  n=$(msh_local "$p0" --eval 'rs.status().ok' 2>/dev/null)
+  if [ "$n" != 1 ]; then
     ok "Users already exist on $name (localhost exception closed) - skipping user creation"
     return 0
   fi
