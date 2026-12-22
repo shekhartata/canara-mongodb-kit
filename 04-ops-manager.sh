@@ -63,7 +63,7 @@ install)
     Web Server & Email   From / admin / reply-to email .... ${ALERT_EMAIL:-<bank mailbox>}
     Web Server & Email   SMTP host and port ............... ${SMTP_HOST:-<smtp>} : ${SMTP_PORT:-25}
     User Authentication  Method ........................... Application Database
-    Backup Snapshots     Head Directory ................... /data/backup-daemon
+    Permissions          Usage Information Collection ..... on by default: follow the bank policy
     Miscellaneous        Installer Download Source ........ local
     Miscellaneous        Versions Directory ............... ${VD}
     Miscellaneous        Backup Versions Auto Download .... true (and Enterprise Builds true)

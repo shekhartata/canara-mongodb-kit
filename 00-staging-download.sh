@@ -13,9 +13,7 @@ OM_VERSION=8.0.27
 # The script tries these names; if none works, download the DEB from the page into
 # ./mongodb-media and run this script again (it keeps a DEB that is already there).
 OM_DEB_URLS=(
-  "https://downloads.mongodb.com/on-prem-mms/deb/mongodb-mms-8.0.27.500.20260925T1753Z.amd64.deb"
-  "https://downloads.mongodb.com/on-prem-mms/deb/mongodb-mms_8.0.27.500.20260925T1753Z_x86_64.deb"
-  "https://downloads.mongodb.com/on-prem-mms/deb/mongodb-mms-8.0.27.500.20260925T1753Z.x86_64.deb"
+  "https://downloads.mongodb.com/on-prem-mms/deb/mongodb-mms-8.0.27.500.20260925T1754Z.amd64.deb"
 )
 TOOLS_URL="https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2404-x86_64-100.17.0.tgz"
 MONGOSH_URL="https://downloads.mongodb.com/compass/mongodb-mongosh_2.14.0_amd64.deb"
