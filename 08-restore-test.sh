@@ -34,8 +34,8 @@ curl -fSL --cacert "$CA_FILE" -o snapshot.tar.gz "$LINK" || die "Download failed
 tar -xzf snapshot.tar.gz && rm -f snapshot.tar.gz
 DBPATH=$(dirname "$(find "$RT" -name WiredTiger -type f | head -n 1)")
 [ -d "$DBPATH" ] || die "No WiredTiger data found in the snapshot"
-chown -R mongod:mongod "$RT"; restorecon -R "$RT" 2>/dev/null
-runuser -u mongod -- env GLIBC_TUNABLES=glibc.pthread.rseq=0 /usr/local/bin/mongod --dbpath "$DBPATH" \
+chown -R mongodb:mongodb "$RT"
+runuser -u mongodb -- env GLIBC_TUNABLES=glibc.pthread.rseq=0 /usr/local/bin/mongod --dbpath "$DBPATH" \
   --port 27217 --bind_ip localhost --fork --logpath /var/log/mongodb/restore-test.log >/dev/null || die "Temporary mongod did not start (see /var/log/mongodb/restore-test.log)"
 END=$(date +%s)
 

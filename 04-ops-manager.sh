@@ -14,13 +14,13 @@ VD=/opt/mongodb/mms/mongodb-releases
 case "${1:-}" in
 install)
   certs_ready
-  step "1/5 Install the Ops Manager RPM"
-  if rpm -q mongodb-mms >/dev/null 2>&1; then
-    ok "Ops Manager already installed ($(rpm -q mongodb-mms))"
+  step "1/5 Install the Ops Manager DEB"
+  if pkg_installed mongodb-mms; then
+    ok "Ops Manager already installed ($(pkg_version mongodb-mms))"
   else
-    RPM=$(ls "$MEDIA_DIR"/mongodb-mms-"$OM_VERSION".*.x86_64.rpm 2>/dev/null | head -n 1)
-    [ -n "$RPM" ] || die "No mongodb-mms-$OM_VERSION.*.x86_64.rpm in $MEDIA_DIR"
-    rpm -ivh "$RPM" || die "RPM install failed"
+    DEB=$(ls "$MEDIA_DIR"/mongodb-mms*"$OM_VERSION"*.deb 2>/dev/null | head -n 1)
+    [ -n "$DEB" ] || die "No mongodb-mms*$OM_VERSION*.deb in $MEDIA_DIR"
+    dpkg -i "$DEB" || die "DEB install failed"
   fi
 
   step "2/5 Point Ops Manager at AppDB (TLS)"
@@ -39,14 +39,14 @@ install)
   cp "$CERT_DIR/$(this_host).pem" /etc/mongodb-mms/certs/server.pem && cp "$CA_FILE" /etc/mongodb-mms/certs/ca.pem
   chown -R mongodb-mms:mongodb-mms /etc/mongodb-mms/certs && chmod 600 /etc/mongodb-mms/certs/server.pem
   mkdir -p "$VD"
-  cp "$MEDIA_DIR"/mongodb-linux-x86_64-enterprise-rhel9*-8.0.*.tgz "$MEDIA_DIR"/mongodb-database-tools-*-"$TOOLS_VERSION".tgz "$VD"/
+  cp "$MEDIA_DIR"/mongodb-linux-x86_64-enterprise-ubuntu2404-8.0.*.tgz "$MEDIA_DIR"/mongodb-database-tools-*-"$TOOLS_VERSION".tgz "$VD"/
   chown -R mongodb-mms:mongodb-mms "$VD" && chmod 755 "$VD" && chmod 640 "$VD"/*.tgz
   mkdir -p /data/backup-daemon && chown mongodb-mms:mongodb-mms /data/backup-daemon
   ls -1 "$VD" | sed 's/^/         /'
   ok "Local-mode directory ready"
 
   step "4/5 Start Ops Manager (first start takes 3 to 5 minutes)"
-  service mongodb-mms start >/dev/null 2>&1 || true
+  systemctl start mongodb-mms >/dev/null 2>&1 || true
   wait_for 900 "Ops Manager on http://${OM_FQDN}:8080" sh -c "c=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://${OM_FQDN}:8080); [ \"\$c\" = 200 ] || [ \"\$c\" = 303 ]"
   ok "Ops Manager answers on 8080"
   cp /etc/mongodb-mms/gen.key "/root/gen.key.$(date +%F)" && chmod 600 "/root/gen.key.$(date +%F)"
@@ -74,16 +74,19 @@ EOF
 
 finish)
   step "1/3 Restart Ops Manager on HTTPS 8443"
-  service mongodb-mms restart >/dev/null 2>&1 || true
+  systemctl restart mongodb-mms >/dev/null 2>&1 || true
   wait_for 900 "https://${OM_FQDN}:8443/monitor/health = 200" sh -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert $CA_FILE https://${OM_FQDN}:8443/monitor/health)\" = 200 ]"
   ok "Ops Manager healthy on 8443"
   [ "$(http_code --cacert "$CA_FILE" "https://${OM_ALIAS}:8443/monitor/health")" = 200 ] \
     && ok "Reachable through the alias https://${OM_ALIAS}:8443" || warn "Alias ${OM_ALIAS} does not answer yet - check DNS"
 
   step "2/3 Close port 8080"
-  if systemctl is-active -q firewalld; then
-    firewall-cmd -q --permanent --remove-port=8080/tcp; firewall-cmd -q --reload
-    ok "Open ports: $(firewall-cmd --list-ports)"
+  if [ "${USE_UFW:-yes}" = yes ]; then
+    ufw delete allow 8080/tcp >/dev/null 2>&1 || true
+    ok "8080 closed. ufw rules now:"
+    ufw status | sed 's/^/         /'
+  else
+    warn "USE_UFW=no: ask the bank to close port 8080 on ${OM_FQDN}"
   fi
 
   step "3/3 Version manifest, project and agent key - do this in the browser now"

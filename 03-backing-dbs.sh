@@ -21,14 +21,13 @@ build_rs() {  # build_rs NAME BASEPORT CACHEGB
   else
     ok "Keyfile $key exists - keeping it"
   fi
-  chown mongod:mongod "$key" && chmod 400 "$key"
+  chown mongodb:mongodb "$key" && chmod 400 "$key"
   for i in 1 2 3; do
     port=$((p0 + i - 1))
     mkdir -p "/data/$name/$i"
-    label_port "$port"
     write_mongod_conf "$name$i" "$name" "$port" "/data/$name/$i" "$cache" "$key"
   done
-  chown -R mongod:mongod "/data/$name"; restorecon -R /data 2>/dev/null
+  chown -R mongodb:mongodb "/data/$name"
   for i in 1 2 3; do systemctl enable -q --now "mongod@$name$i"; done
   for i in 1 2 3; do
     wait_for 60 "mongod@$name$i" systemctl is-active -q "mongod@$name$i"

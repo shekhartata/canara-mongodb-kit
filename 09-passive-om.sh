@@ -37,12 +37,11 @@ build)
 
   step "2/5 Restore keyfiles, conf-mms.properties and gen.key from the bundle"
   tar -xf "$B" -C / || die "Cannot extract $B"
-  chown mongod:mongod /etc/mongodb/appdb.key /etc/mongodb/oplogstore.key && chmod 400 /etc/mongodb/appdb.key /etc/mongodb/oplogstore.key
+  chown mongodb:mongodb /etc/mongodb/appdb.key /etc/mongodb/oplogstore.key && chmod 400 /etc/mongodb/appdb.key /etc/mongodb/oplogstore.key
   ok "Keyfiles in place"
 
   step "3/5 One AppDB process (27017) and one oplog store process (27117)"
-  mkdir -p /data/appdb/1 /data/oplogstore/1 && chown -R mongod:mongod /data/appdb /data/oplogstore
-  restorecon -R /data 2>/dev/null; label_port 27117
+  mkdir -p /data/appdb/1 /data/oplogstore/1 && chown -R mongodb:mongodb /data/appdb /data/oplogstore
   write_mongod_conf appdb1      appdb      27017 /data/appdb/1      "${APPDB_CACHE_GB:-4}" /etc/mongodb/appdb.key
   write_mongod_conf oplogstore1 oplogstore 27117 /data/oplogstore/1 "${OPLOG_CACHE_GB:-2}" /etc/mongodb/oplogstore.key
   systemctl enable -q --now mongod@appdb1 mongod@oplogstore1
@@ -51,12 +50,12 @@ build)
   ok "Both processes running (they join the replica sets in 'add-copies')"
 
   step "4/5 Ops Manager installed, configured and kept STOPPED"
-  if ! rpm -q mongodb-mms >/dev/null 2>&1; then
-    # the RPM would overwrite conf-mms.properties, so keep the bundled copy aside and restore it
-    cp /opt/mongodb/mms/conf/conf-mms.properties /root/conf-mms.properties.bundle
-    RPM=$(ls "$MEDIA_DIR"/mongodb-mms-"$OM_VERSION".*.x86_64.rpm 2>/dev/null | head -n 1)
-    [ -n "$RPM" ] || die "No mongodb-mms-$OM_VERSION rpm in $MEDIA_DIR"
-    rpm -ivh --replacefiles "$RPM" >/dev/null || die "RPM install failed"
+  if ! pkg_installed mongodb-mms; then
+    # move the bundled conf-mms.properties aside so dpkg installs cleanly (no config-file prompt), then put it back
+    mv /opt/mongodb/mms/conf/conf-mms.properties /root/conf-mms.properties.bundle
+    DEB=$(ls "$MEDIA_DIR"/mongodb-mms*"$OM_VERSION"*.deb 2>/dev/null | head -n 1)
+    [ -n "$DEB" ] || die "No mongodb-mms*$OM_VERSION*.deb in $MEDIA_DIR"
+    dpkg -i --force-confdef --force-confold "$DEB" >/dev/null || die "DEB install failed"
     cp /root/conf-mms.properties.bundle /opt/mongodb/mms/conf/conf-mms.properties && rm -f /root/conf-mms.properties.bundle
     tar -xf "$B" -C / etc/mongodb-mms/gen.key
   fi
@@ -66,10 +65,10 @@ build)
   cp "$CERT_DIR/$(this_host).pem" /etc/mongodb-mms/certs/server.pem && cp "$CA_FILE" /etc/mongodb-mms/certs/ca.pem
   chown -R mongodb-mms:mongodb-mms /etc/mongodb-mms/certs && chmod 600 /etc/mongodb-mms/certs/server.pem
   VD=/opt/mongodb/mms/mongodb-releases; mkdir -p "$VD"
-  cp "$MEDIA_DIR"/mongodb-linux-x86_64-enterprise-rhel9*-8.0.*.tgz "$MEDIA_DIR"/mongodb-database-tools-*-"$TOOLS_VERSION".tgz "$VD"/
+  cp "$MEDIA_DIR"/mongodb-linux-x86_64-enterprise-ubuntu2404-8.0.*.tgz "$MEDIA_DIR"/mongodb-database-tools-*-"$TOOLS_VERSION".tgz "$VD"/
   chown -R mongodb-mms:mongodb-mms "$VD" && chmod 755 "$VD" && chmod 640 "$VD"/*.tgz
   mkdir -p /data/backup-daemon && chown mongodb-mms:mongodb-mms /data/backup-daemon
-  service mongodb-mms stop >/dev/null 2>&1; systemctl disable mongodb-mms >/dev/null 2>&1 || chkconfig mongodb-mms off 2>/dev/null
+  systemctl stop mongodb-mms >/dev/null 2>&1; systemctl disable mongodb-mms >/dev/null 2>&1 || true
   ok "Ops Manager installed and stopped. gen.key fingerprint $(md5sum /etc/mongodb-mms/gen.key | cut -c1-8)... (must match the active host)"
 
   step "5/5 Mount point for the Mumbai NAS copy (mounted only during DR)"

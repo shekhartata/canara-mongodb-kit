@@ -143,11 +143,11 @@ EOF
   chmod 644 "$PROFILE_FILE"
 }
 
-# Install MongoDB Enterprise binaries, mongosh, the mongod@ unit (Ops Manager hosts only)
+# Install MongoDB Enterprise binaries (Ubuntu 24.04 build), mongosh, the mongod@ unit (Ops Manager hosts only)
 install_backing_binaries() {
   local tgz
-  tgz=$(ls "$MEDIA_DIR"/mongodb-linux-x86_64-enterprise-rhel9*-8.0.*.tgz 2>/dev/null | sort -V | tail -n 1)
-  [ -n "$tgz" ] || die "No mongodb-linux-x86_64-enterprise-rhel9*-8.0.*.tgz in $MEDIA_DIR"
+  tgz=$(ls "$MEDIA_DIR"/mongodb-linux-x86_64-enterprise-ubuntu2404-8.0.*.tgz 2>/dev/null | sort -V | tail -n 1)
+  [ -n "$tgz" ] || die "No mongodb-linux-x86_64-enterprise-ubuntu2404-8.0.*.tgz in $MEDIA_DIR"
   mkdir -p /opt/mongodb/server
   if [ ! -d "/opt/mongodb/server/$(basename "$tgz" .tgz)" ]; then
     tar -xzf "$tgz" -C /opt/mongodb/server
@@ -156,14 +156,10 @@ install_backing_binaries() {
   ln -sf /opt/mongodb/server/current/bin/mongod /usr/local/bin/mongod
   ok "MongoDB binaries: $(basename "$tgz")"
   install_mongosh
-  getent group mongod >/dev/null || groupadd -r mongod
-  id mongod >/dev/null 2>&1 || useradd -r -g mongod -d /data -s /sbin/nologin -c MongoDB mongod
-  if [ "$SELINUX_MODE" = enforcing ]; then
-    semanage fcontext -a -t mongod_exec_t '/opt/mongodb/server/[^/]+/bin/mongod' 2>/dev/null \
-      || semanage fcontext -m -t mongod_exec_t '/opt/mongodb/server/[^/]+/bin/mongod'
-    restorecon -R /opt/mongodb/server
-  fi
-  mkdir -p /etc/mongodb /var/log/mongodb && chown mongod:mongod /var/log/mongodb
+  # Service account: 'mongodb', the same name the MongoDB Agent uses on Ubuntu
+  getent group mongodb >/dev/null || groupadd -r mongodb
+  id mongodb >/dev/null 2>&1 || useradd -r -g mongodb -d /data -s /usr/sbin/nologin -c MongoDB mongodb
+  mkdir -p /etc/mongodb /var/log/mongodb && chown mongodb:mongodb /var/log/mongodb
   cat > /etc/systemd/system/mongod@.service <<'EOF'
 [Unit]
 Description=MongoDB backing database for Ops Manager (%i)
@@ -171,8 +167,8 @@ After=network-online.target enable-transparent-huge-pages.service
 Wants=network-online.target
 
 [Service]
-User=mongod
-Group=mongod
+User=mongodb
+Group=mongodb
 Environment="GLIBC_TUNABLES=glibc.pthread.rseq=0"
 ExecStart=/usr/local/bin/mongod --config /etc/mongodb/%i.conf
 LimitFSIZE=infinity
@@ -194,10 +190,10 @@ EOF
 
 install_mongosh() {
   if command -v mongosh >/dev/null; then ok "mongosh present ($(mongosh --version))"; return 0; fi
-  local rpm
-  rpm=$(ls "$MEDIA_DIR"/mongodb-mongosh-*.x86_64.rpm 2>/dev/null | sort -V | tail -n 1)
-  [ -n "$rpm" ] || die "No mongodb-mongosh-*.x86_64.rpm in $MEDIA_DIR"
-  dnf install -y "$rpm" >/dev/null || die "mongosh install failed"
+  local deb
+  deb=$(ls "$MEDIA_DIR"/mongodb-mongosh_*_amd64.deb 2>/dev/null | sort -V | tail -n 1)
+  [ -n "$deb" ] || die "No mongodb-mongosh_*_amd64.deb in $MEDIA_DIR"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" >/dev/null || die "mongosh install failed"
   ok "mongosh installed ($(mongosh --version))"
 }
 
@@ -229,17 +225,15 @@ security:
 processManagement:
   timeZoneInfo: /usr/share/zoneinfo
 EOF
-  chown mongod:mongod "/etc/mongodb/$1.conf"
+  chown mongodb:mongodb "/etc/mongodb/$1.conf"
 }
 
-label_port() {  # label_port PORT   (SELinux)
-  [ "$SELINUX_MODE" = enforcing ] || return 0
-  semanage port -a -t mongod_port_t -p tcp "$1" 2>/dev/null || semanage port -m -t mongod_port_t -p tcp "$1" 2>/dev/null || true
-}
+pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+pkg_version()   { dpkg-query -W -f='${Package} ${Version}' "$1" 2>/dev/null; }
 
 certs_ready() {
   [ -f "$CA_FILE" ] && [ -e "$CERT_DIR/server.pem" ] || die "TLS files missing. Run ./02-tls.sh install first."
-  chown mongod:mongod "$CERT_DIR/$(this_host).pem" "$CA_FILE" 2>/dev/null || true
+  chown mongodb:mongodb "$CERT_DIR/$(this_host).pem" "$CA_FILE" 2>/dev/null || true
 }
 
 set_prop() {  # set_prop FILE KEY VALUE   (key=value properties file)

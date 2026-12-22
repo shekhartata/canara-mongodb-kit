@@ -9,7 +9,7 @@ need_root; load_env; start_log; require_role om-active
 
 step "Ops Manager"
 check "https://${OM_ALIAS}:8443 healthy with the bank certificate" test "$(http_code --cacert "$CA_FILE" "https://${OM_ALIAS}:8443/monitor/health")" = 200
-check "Port 8080 closed in the host firewall" sh -c "! firewall-cmd --list-ports | grep -q 8080/tcp"
+[ "${USE_UFW:-yes}" = yes ] && check "Port 8080 closed in ufw" sh -c "! ufw status | grep -q '^8080/tcp'"
 check "Passive Ops Manager is stopped"     sh -c "! curl -s --max-time 5 -o /dev/null --cacert $CA_FILE https://${OM2_FQDN}:8443/monitor/health"
 check "gen.key present"                    test -s /etc/mongodb-mms/gen.key
 check "Nightly AppDB dump scheduled"       test -s /etc/cron.d/appdb-dump
@@ -50,7 +50,7 @@ cat <<'EOF'
     1 Primary failover     rs.stepDown(60) on the primary -> new Bangalore primary < 15 s
     2 Member loss          Ops Manager Modify -> Shutdown one secondary -> writes continue
     3 Server reboot        reboot one production server -> THP still [always], member rejoins
-    4 Ops Manager outage   service mongodb-mms stop/start -> applications unaffected
+    4 Ops Manager outage   systemctl stop/start mongodb-mms -> applications unaffected
     5 Backup and restore   ./08-restore-test.sh -> restore time recorded
     6 Alerting             test alert reaches the bank mailbox
     7 DR drill rehearsal   dr/drill-guide.sh (all 6 rows, incl. passive Ops Manager switch-over and fail back)

@@ -42,7 +42,7 @@ case "${1:-}" in
     openssl x509 -in "$H.crt" -noout -checkend 2592000 >/dev/null || warn "Certificate expires within 30 days"
     cat "$H.key" "$H.crt" > "$H.pem" && ln -sf "$H.pem" server.pem
     chmod 600 "$H.key" "$H.pem" && chmod 644 ca.pem "$H.crt"
-    id mongod >/dev/null 2>&1 && chown mongod:mongod "$H.pem" ca.pem
+    id mongodb >/dev/null 2>&1 && chown mongodb:mongodb "$H.pem" ca.pem
     ok "server.pem -> $H.pem; expires $(openssl x509 -in "$H.crt" -noout -enddate | cut -d= -f2)"
     case "$ROLE" in
       prod)       ok "Next: ./06-agent.sh (after Ops Manager is ready)" ;;

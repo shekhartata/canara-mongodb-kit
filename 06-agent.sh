@@ -13,19 +13,16 @@ BASE="https://${OM_ALIAS}:8443"
 step "1/4 Install mongosh and the agent (downloaded from Ops Manager)"
 install_mongosh
 [ "$(http_code --cacert "$CA_FILE" "$BASE/monitor/health")" = 200 ] || die "Ops Manager not reachable at $BASE (check DNS alias, flow 2, certificate)"
-if rpm -q mongodb-mms-automation-agent-manager >/dev/null 2>&1; then
-  ok "Agent already installed ($(rpm -q mongodb-mms-automation-agent-manager))"
+if pkg_installed mongodb-mms-automation-agent-manager; then
+  ok "Agent already installed ($(pkg_version mongodb-mms-automation-agent-manager))"
 else
   cd /tmp || exit 1
-  GOT=""
-  for f in mongodb-mms-automation-agent-manager-latest.x86_64.rhel9.rpm \
-           mongodb-mms-automation-agent-manager-latest.x86_64.rhel8.rpm \
-           mongodb-mms-automation-agent-manager-latest.x86_64.rpm; do
-    if curl -fsSL --cacert "$CA_FILE" -o "/tmp/$f" "$BASE/download/agent/automation/$f"; then GOT=$f; break; fi
-  done
-  [ -n "$GOT" ] || die "Could not download the agent RPM from $BASE/download/agent/automation/"
-  dnf install -y "/tmp/$GOT" >/dev/null || die "Agent RPM install failed"
-  ok "Agent installed from $GOT"
+  # Ops Manager serves one agent DEB for Ubuntu 18.04 to 24.04 (x86_64); it runs as the 'mongodb' user
+  f=mongodb-mms-automation-agent-manager_latest_amd64.ubuntu1804.deb
+  curl -fsSL --cacert "$CA_FILE" -o "/tmp/$f" "$BASE/download/agent/automation/$f" \
+    || die "Could not download $f from $BASE/download/agent/automation/"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q "/tmp/$f" >/dev/null || die "Agent DEB install failed"
+  ok "Agent installed from $f"
 fi
 
 step "2/4 Point the agent at Ops Manager"
@@ -38,8 +35,8 @@ set_prop "$CFG" httpsCAFile "$CA_FILE"
 grep -E '^(mmsGroupId|mmsBaseUrl|httpsCAFile)=' "$CFG" | sed 's/^/         /'
 
 step "3/4 Data directory, certificate ownership and service limits"
-mkdir -p /data/rs-prod && chown -R mongod:mongod /data && restorecon -R /data 2>/dev/null
-chown mongod:mongod "$CERT_DIR/$(this_host).pem" "$CA_FILE"
+mkdir -p /data/rs-prod && chown -R mongodb:mongodb /data
+chown mongodb:mongodb "$CERT_DIR/$(this_host).pem" "$CA_FILE"
 mkdir -p /etc/systemd/system/mongodb-mms-automation-agent.service.d
 cat > /etc/systemd/system/mongodb-mms-automation-agent.service.d/override.conf <<'EOF'
 [Unit]

@@ -14,15 +14,15 @@ case "${1:-}" in
 stop-passive)
   require_role om-passive
   step "Stop Ops Manager in Mumbai and unmount the NAS copy"
-  service mongodb-mms stop >/dev/null 2>&1 || true
-  systemctl disable mongodb-mms >/dev/null 2>&1 || chkconfig mongodb-mms off 2>/dev/null
+  systemctl stop mongodb-mms >/dev/null 2>&1 || true
+  systemctl disable mongodb-mms >/dev/null 2>&1 || true
   mountpoint -q /backup/filestore && umount /backup/filestore
   ok "Ops Manager stopped and disabled on ${OM2_FQDN}; NAS unmounted. Next: reset-active on ${OM_FQDN}"
   ;;
 
 reset-active)
   require_role om-active
-  service mongodb-mms stop >/dev/null 2>&1 || true
+  systemctl stop mongodb-mms >/dev/null 2>&1 || true
   confirm_word WIPE "This deletes the stale AppDB and oplog store data on $(this_host) so it resyncs from Mumbai."
   for n in appdb1 appdb2 appdb3 oplogstore1 oplogstore2 oplogstore3; do systemctl stop "mongod@$n"; done
   rm -rf /data/appdb/*/* /data/oplogstore/*/*
@@ -61,7 +61,7 @@ start-active)
   require_role om-active
   read -rp "  Press Enter when the storage team confirms Bangalore -> Mumbai NAS replication is restored... " _
   mountpoint -q /backup/filestore || mount /backup/filestore || die "NAS mount failed"
-  service mongodb-mms start >/dev/null 2>&1 || true
+  systemctl start mongodb-mms >/dev/null 2>&1 || true
   wait_for 900 "https://${OM_FQDN}:8443/monitor/health = 200" sh -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert $CA_FILE https://${OM_FQDN}:8443/monitor/health)\" = 200 ]"
   ok "Ops Manager healthy on ${OM_FQDN}"
   cat <<EOF

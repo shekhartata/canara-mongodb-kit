@@ -11,7 +11,7 @@ need_root; load_env; start_log; require_role om-passive
 step "1/5 Check that the Bangalore Ops Manager is down"
 if [ "$(http_code --cacert "$CA_FILE" "https://${OM_FQDN}:8443/monitor/health")" = 200 ]; then
   warn "Ops Manager on ${OM_FQDN} is still answering!"
-  confirm_word BLR-IS-FENCED "Stop it first (service mongodb-mms stop on ${OM_FQDN}). Continue only if it is stopped or isolated."
+  confirm_word BLR-IS-FENCED "Stop it first (systemctl stop mongodb-mms on ${OM_FQDN}). Continue only if it is stopped or isolated."
 else
   ok "Bangalore Ops Manager does not answer"
 fi
@@ -43,7 +43,7 @@ runuser -u mongodb-mms -- touch /backup/filestore/.write-test && rm -f /backup/f
 
 step "4/5 Start Ops Manager in Mumbai"
 systemctl enable mongodb-mms >/dev/null 2>&1 || true
-service mongodb-mms start >/dev/null 2>&1 || true
+systemctl start mongodb-mms >/dev/null 2>&1 || true
 wait_for 900 "https://${OM2_FQDN}:8443/monitor/health = 200" sh -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert $CA_FILE https://${OM2_FQDN}:8443/monitor/health)\" = 200 ]"
 ok "Ops Manager healthy on ${OM2_FQDN}"
 

@@ -61,7 +61,7 @@ EOF
 
 restart)
   step "Restart Ops Manager so it reads the oplog store"
-  service mongodb-mms restart >/dev/null 2>&1 || true
+  systemctl restart mongodb-mms >/dev/null 2>&1 || true
   wait_for 900 "https://${OM_FQDN}:8443/monitor/health = 200" sh -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert $CA_FILE https://${OM_FQDN}:8443/monitor/health)\" = 200 ]"
   ok "Ops Manager healthy. Check Admin -> Backup shows daemon, snapshot store and oplog store as active."
   ok "Next: on each of the 3 production servers run  sudo ./02-tls.sh install  (if not done) and  sudo ./06-agent.sh"
